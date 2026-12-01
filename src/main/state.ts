@@ -202,6 +202,11 @@ function applyEvent(store: Store, payload: WirePayload): SessionState {
     // must NOT re-stamp completedAt (would wrongly re-promote it to the top).
     if (s.state === "attention" && prevState !== "attention") {
       s.completedAt = ++store.seq;
+    }
+    const pending = s.pendingPermission;
+    const completedCommand = firstStr(p.tool_input?.command);
+    if (event === "Stop" || (event === "PostToolUse" && pending &&
+      completedCommand && pending.cmd === completedCommand && pending.tool === p.tool_name)) {
       s.pendingPermission = null;
     }
     // error / sleeping clear any stale pending permission.
@@ -269,6 +274,7 @@ function resolvePermission(
     s.completedAt = ++store.seq;
   } else {
     s.state = "working";
+    s.permissionAllowedAt = s.updatedAt;
   }
   return s;
 }

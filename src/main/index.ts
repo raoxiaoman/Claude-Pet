@@ -159,7 +159,9 @@ function wireIpc(): void {
     // wire envelope for the request form and settles the open /permission
     // response; an unknown id (e.g. a Phase 0 mock with no real request) is a
     // harmless null. NEVER synthesizes allow/deny outside this user decision.
-    bridge.resolve(id, { decision: verdict, message });
+    const current = permSession.get(id);
+    if (!HOOKS_DISABLED && (!current || store.sessions.get(current)?.pendingPermission?.id !== id)) return;
+    if (!bridge.resolve(id, { decision: verdict, message }) && !HOOKS_DISABLED) return;
 
     // Advance the matching session. The renderer sends the permission id
     // (pendingPermission.id), which we mapped to a sessionId at hold time; fall
@@ -187,10 +189,16 @@ function wireIpc(): void {
 async function startLocalServer(): Promise<void> {
   httpServer = await server.startServer({
     onEvent: (payload: WirePayload) => {
-      state.applyEvent(store, payload);
+      const sessionId = payload.session_id || payload.sessionId || payload.s || "unknown";
+      const pendingId = store.sessions.get(sessionId)?.pendingPermission?.id;
+      const session = state.applyEvent(store, payload);
+      if (pendingId && session.pendingPermission?.id !== pendingId) {
+        bridge.cancel(pendingId);
+        permSession.delete(pendingId);
+      }
       pushState();
     },
-    onPermission: (payload: WirePayload, settle: (envelope: object | null) => void) => {
+    onPermission: (payload: WirePayload, settle: (envelope: object | null) => void, onDisconnect: (fn: () => void) => void) => {
       const p = payload && typeof payload === "object" ? payload : {};
       const sessionId = p.sessionId || p.session_id || p.s || "unknown";
 
@@ -214,6 +222,14 @@ async function startLocalServer(): Promise<void> {
       const perm = withPermId(p, id);
       state.applyEvent(store, perm);
       pushState();
+      onDisconnect(() => {
+        bridge.cancel(id);
+        permSession.delete(id);
+        const session = store.sessions.get(sessionId);
+        if (session?.pendingPermission?.id !== id) return;
+        session.pendingPermission = null;
+        pushState();
+      });
     },
     onReply: (payload: WirePayload, settle: (envelope: object | null) => void) => {
       const p = payload && typeof payload === "object" ? payload : {};
@@ -252,7 +268,7 @@ function pickPermId(p: WirePayload): string | undefined {
  */
 function withPermId(p: WirePayload, id: string): WirePayload {
   const rawPerm = p.perm && typeof p.perm === "object" ? p.perm : {};
-  return { ...p, kind: "PermissionRequest", perm: { ...rawPerm, id } };
+  return { ...p, kind: "PermissionRequest", perm: { tool_name: p.tool_name, toolInput: p.tool_input, ...rawPerm, id } };
 }
 
 // ── Phase 0 mock playback ─────────────────────────────────────────────────

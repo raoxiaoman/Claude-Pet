@@ -320,3 +320,28 @@ body {
 .update-toast__btn:hover { background: rgba(0,0,0,.05); }
 .update-toast__btn--primary { color: #fff; background: var(--title-color); }
 .update-toast__btn--primary:hover { background: #000; }
+
+.approval-strip, .session-list { width: 100%; }
+.approval-strip { flex: none; margin-bottom: 6px; padding: 8px 12px; border-radius: 9px; border: 1px solid #e4b968; background: #32291d; color: #ffda91; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.session-list { display: grid; gap: 4px; max-height: 116px; overflow-y: auto; }
+.session-list:empty, .widget.is-collapsed .session-list, .widget.is-collapsed .approval-strip, .approval-strip[hidden], .cards .card[hidden] { display: none; }
+.session-list button { width: 100%; padding: 6px 9px; border-radius: 8px; border: 1px solid #52617a; background: #222a37; color: #d3deee; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.session-list button[aria-pressed="true"] { background: #39485f; border-color: #8a9fbf; }
+.session-list button.has-approval { color: #ffd58b; }
+.pet__count.has-approval { background: #e7b664; color: #261908; }
+.cards.fade-top { mask-image: none; }
+.widget .cards { max-height: 215px; }
+/* 审批时只滚命令文本，操作按钮留在卡片底部。 */
+.cards:has(.needs-permission:not([hidden])) { overflow: hidden; padding-block: 6px; }
+.card.needs-permission:not([hidden]) { display: flex; flex-direction: column; max-height: 203px; }
+.card.needs-permission > :not(.card__body-scroll) { flex-shrink: 0; }
+.card.needs-permission .card__body-scroll { min-height: 28px; overflow-y: auto; }
+.card.needs-permission .card__body { display: block; }
+.card.needs-permission .card__permission { margin-top: 6px; }
+.has-pending-approval .pet::before {
+  content: ""; position: absolute; inset: 8% 6% 5%; pointer-events: none;
+  border-radius: 38%; box-shadow: 0 0 12px 2px #ffcb7466;
+  animation: permission-beacon 1.2s ease-in-out infinite alternate;
+}
+@keyframes permission-beacon { from { opacity: .25; } to { opacity: .95; } }
+@media (prefers-reduced-motion: reduce) { .has-pending-approval .pet::before { animation: none; } }

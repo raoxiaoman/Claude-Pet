@@ -39,7 +39,7 @@ function startServer(
     port?: number;
     host?: string;
     onEvent?: (payload: WirePayload) => void;
-    onPermission?: (payload: WirePayload, settle: (env: object | null) => void) => void;
+    onPermission?: (payload: WirePayload, settle: (env: object | null) => void, onDisconnect: (fn: () => void) => void) => void;
     onReply?: (payload: WirePayload, settle: (env: object | null) => void) => void;
   } = {}
 ): Promise<{
@@ -65,7 +65,7 @@ function startServer(
   function handleBlocking(
     req: http.IncomingMessage,
     res: http.ServerResponse,
-    handler: ((payload: WirePayload, settle: (env: object | null) => void) => void) | null
+    handler: ((payload: WirePayload, settle: (env: object | null) => void, onDisconnect: (fn: () => void) => void) => void) | null
   ): Promise<void> {
     return readBody(req)
       .then((body) => {
@@ -75,7 +75,7 @@ function startServer(
         } catch {
           return sendJson(res, 204, null);
         }
-        if (!handler) return sendJson(res, 204, null);
+        if (!handler || res.destroyed) return sendJson(res, 204, null);
         const id = pickId(payload, ++seq);
         let settled = false;
         const settle = (envelope: object | null) => {
@@ -85,15 +85,17 @@ function startServer(
           if (envelope) sendJson(res, 200, envelope);
           else sendJson(res, 204, null);
         };
+        let onDisconnect: void | (() => void);
         res.on("close", () => {
           if (!settled) {
             settled = true;
             held.delete(id);
+            onDisconnect?.();
           }
         });
         held.set(id, { settle, payload });
         try {
-          handler(payload, settle);
+          handler(payload, settle, (fn) => { onDisconnect = fn; });
         } catch {
           settle(null);
         }

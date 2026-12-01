@@ -65,86 +65,77 @@ const ICON_SVG: Record<string, string> = {
 const els = new Map<string, CardEl>();
 const lastCardState = new Map<string, string>(); // sessionId -> prev state, to detect transitions
 let stayOpen = false; // a completion keeps the stack open until work resumes / manual collapse
-function render(): void {
-  const all = cards.slice(-12);
-  const list = all; // render ALL (the stack scrolls); no hard cap / +N badge
-  // rest-state pet count badge = number of cards in the stack
-  petCount.textContent = String(all.length);
-  petCount.hidden = all.length === 0;
+let selectedSession: string | undefined;
+let knownPending = new Set<string>();
+let approvalPulseUntil = 0;
+const approvalSeen = new Map<string, number>();
+const sessionList = $("sessionList");
+const approvalStrip = $<HTMLButtonElement>("approvalStrip");
 
-  // A RESPONSE COMPLETION (a session entering `attention`) opens the stack and
-  // keeps it open; resumed work (a session entering a working state) dismisses it.
-  // Plain work-time updates leave the collapse state + scroll position alone.
-  let justCompleted = false;
-  let workResumed = false;
+function render(): void {
+  const pending = cards.filter((s) => s.pendingPermission);
+  const all = [...pending, ...cards.filter((s) => !s.pendingPermission)];
+  const pendingKey = (s: SessionState): string => `${s.sessionId}:${s.pendingPermission?.id ?? ""}`;
+  const incoming = pending.find((s) => !knownPending.has(pendingKey(s)));
+  knownPending = new Set(pending.map(pendingKey));
+  if (incoming && !isReplying()) selectedSession = incoming.sessionId;
+  widget.classList.toggle("has-pending-approval", pending.length > 0);
+  const selected = all.find((s) => s.sessionId === selectedSession) ?? all[0];
+  selectedSession = selected?.sessionId;
+  petCount.textContent = String(pending.length || all.length);
+  petCount.hidden = !all.length;
+  petCount.classList.toggle("has-approval", pending.length > 0);
+  petCount.setAttribute("aria-label", pending.length ? `待审批 ${pending.length}` : `${all.length} 个会话`);
+  approvalStrip.hidden = !pending.length;
+  approvalStrip.textContent = `审批队列 · ${pending.length} 项`;
+  approvalStrip.onclick = () => {
+    selectedSession = pending[0]?.sessionId;
+    render();
+  };
+  let justCompleted = false, workResumed = false;
+  const keep = new Set(all.map((s) => s.sessionId));
+  for (const id of lastCardState.keys()) if (!keep.has(id)) { lastCardState.delete(id); approvalSeen.delete(id); }
   for (const s of all) {
     const prev = lastCardState.get(s.sessionId);
     if (s.state === "attention" && prev !== "attention") justCompleted = true;
     if (WORKING.has(s.state) && !WORKING.has(prev ?? "")) workResumed = true;
+    const approved = s.permissionAllowedAt ?? 0;
+    if (prev && approved > (approvalSeen.get(s.sessionId) ?? 0)) approvalPulseUntil = performance.now() + 420;
+    approvalSeen.set(s.sessionId, approved);
     lastCardState.set(s.sessionId, s.state);
   }
-  if (workResumed) stayOpen = false; // new work → drop the last result
-  if (justCompleted) stayOpen = true; // completion → keep showing it
-
-  // Keep open while a permission is pending / replying / click-pinned / a result
-  // is being shown (stayOpen); otherwise collapse to rest when the cursor's off it.
+  if (workResumed) stayOpen = false;
+  if (justCompleted) stayOpen = true;
   if (pinnedOpen()) widget.classList.remove("is-collapsed");
   else if (!widgetHovered) widget.classList.add("is-collapsed");
-  const done = all.filter((s) => s.state === "attention");
-  const latestId = done.length
-    ? done.reduce((a, b) => (a.completedAt > b.completedAt ? a : b)).sessionId
-    : null;
-
-  const first = new Map<string, number>();
-  els.forEach((el, id) => first.set(id, el.getBoundingClientRect().top));
-
-  const keep = new Set(list.map((s) => s.sessionId));
+  // 保留按钮节点，状态推送时不打断键盘焦点。
+  const rows = new Map(Array.from(sessionList.querySelectorAll<HTMLButtonElement>("button")).map((b) => [b.dataset.id, b]));
+  for (const [id, b] of rows) if (!id || !keep.has(id)) b.remove();
+  all.forEach((s, i) => {
+    const b = rows.get(s.sessionId) ?? document.createElement("button");
+    b.type = "button";
+    b.dataset.id = s.sessionId;
+    b.setAttribute("aria-pressed", String(s === selected));
+    b.classList.toggle("has-approval", !!s.pendingPermission);
+    b.textContent = `${s.pendingPermission ? "待审批" : s.state === "attention" ? "已完成" : STATE_LABEL[s.state] || "会话"} · ${s.title || "无标题"}`;
+    b.title = s.body || s.title || "无标题";
+    b.onclick = () => { selectedSession = s.sessionId; render(); };
+    if (sessionList.children[i] !== b) sessionList.insertBefore(b, sessionList.children[i] ?? null);
+  });
   els.forEach((el, id) => {
-    if (!keep.has(id)) {
-      el.classList.add("is-leaving");
-      el.style.order = "-1";
-      setTimeout(() => el.remove(), 220);
-      els.delete(id);
-    }
+    if (!keep.has(id)) { el.remove(); els.delete(id); cardLocal.delete(id); }
+    else el.hidden = id !== selectedSession;
   });
-
-  let newCard = false;
-  list.forEach((s, i) => {
-    let el = els.get(s.sessionId);
+  if (selected) {
+    let el = els.get(selected.sessionId);
     if (!el) {
-      el = buildCard(s.sessionId);
-      els.set(s.sessionId, el);
-      el.classList.add("is-new");
-      el.addEventListener("animationend", () => el!.classList.remove("is-new"), { once: true });
-      cardsEl.appendChild(el);
-      newCard = true;
+      el = buildCard(selected.sessionId);
+      els.set(selected.sessionId, el);
+      cardsEl.append(el);
     }
-    el.style.order = String(i);
-    // First (oldest/top) card absorbs free space above → short stacks sit at the
-    // bottom near the pet, while overflow still scrolls (unlike justify-content).
-    el.style.marginTop = i === 0 ? "auto" : "";
-    paintCard(el, s, { latest: s.sessionId === latestId });
-  });
-
-  requestAnimationFrame(() => {
-    els.forEach((el, id) => {
-      const prev = first.get(id);
-      if (prev == null) return;
-      const dy = prev - el.getBoundingClientRect().top;
-      if (Math.abs(dy) > 1) {
-        el.style.transition = "none";
-        el.style.transform = `translateY(${dy}px)`;
-        requestAnimationFrame(() => {
-          el.style.transition = "";
-          el.style.transform = "";
-        });
-      }
-    });
-    // Jump to the newest only when a card arrived or a response completed —
-    // otherwise keep the user's scroll position so they can read older cards.
-    if (justCompleted || newCard) cardsEl.scrollTop = cardsEl.scrollHeight;
-    updateFades();
-  });
+    el.hidden = false;
+    paintCard(el, selected, { latest: selected.state === "attention" });
+  }
 }
 
 function updateFades(): void {
@@ -170,7 +161,7 @@ function buildCard(id: string): CardEl {
         <button type="button" class="card__close" title="关闭卡片" aria-label="关闭卡片">×</button>
       </div>
       <div class="card__title"></div>
-      <div class="card__body"></div>
+      <div class="card__body-scroll"><div class="card__body"></div></div>
       <div class="card__actions">
         <button type="button" class="card__terminal">打开终端 <span aria-hidden="true">↗</span></button>
         <button type="button" class="card__expand" hidden aria-expanded="false">展开详情</button>
@@ -454,9 +445,10 @@ let frame = 0,
   renderRow = -1, // the row actually being drawn (may differ once a clip settles)
   oncePlayed = false; // a "once" clip for the current target has finished
 function tick(now: number): void {
-  const waiting = graphite && (curPetRow === ROW.waving || curPetRow === ROW.waiting);
-  const activityRow = graphite ? graphiteDisplayRow(curPetRow) : curPetRow;
-  const target = dragRow ?? (hoverShot && !graphite ? HOVER_ROW : activityRow);
+  const waiting = graphite && hasPending();
+  const approvalNod = graphite && now < approvalPulseUntil && !dragging && !hasPending();
+  const activityRow = waiting ? ROW.waiting : graphite ? graphiteDisplayRow(curPetRow) : curPetRow;
+  const target = dragRow ?? (hoverShot && !graphite ? HOVER_ROW : approvalNod ? ROW.idle : activityRow);
   if (target !== prevTarget) {
     prevTarget = target; // entering a row re-arms its one-shot
     oncePlayed = false;
@@ -496,14 +488,16 @@ function tick(now: number): void {
   }
   if (frame >= fc) frame = 0;
   eyeLayer.hidden = !graphiteIdle;
-  const eyesLit = graphiteIdle && (waiting || hoverShot);
+  const eyesLit = graphiteIdle && (waiting || hoverShot || approvalNod);
   eyeLayer.style.transitionDuration = reducedMotion.matches ? "0ms" : eyesLit ? "140ms" : "450ms";
   eyeLayer.style.opacity = eyesLit ? "1" : "0";
   eyeLayer.style.backgroundPosition = `${-frame * FRAME_W}px 0`;
   const working = graphite && curPetRow === ROW.running;
   // 审批或拖动期间暂停循环，恢复时沿用同一轮任务的动画位置。
   if (!working && !waiting) workElapsed = 0;
-  const showWork = working && dragRow === null;
+  const showWork = working && !waiting && dragRow === null && !approvalNod;
+  const nodProgress = approvalNod && !reducedMotion.matches ? Math.sin(Math.PI * (1 - (approvalPulseUntil - now) / 420)) : 0;
+  petSprite.style.translate = nodProgress ? `0 ${Math.round(nodProgress * 3)}px` : "";
   workLayer.hidden = !showWork;
   if (showWork) {
     if (wasShowingWork) workElapsed += elapsedSinceFrame;

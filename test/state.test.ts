@@ -457,3 +457,16 @@ test("repeat Stop on an already-attention card does not re-stamp completedAt", (
   state.applyEvent(store, { kind: "Stop", sessionId: "A", body: "done again" });
   assert.equal(store.sessions.get("A")!.completedAt, first, "completedAt must not change on duplicate Stop");
 });
+
+test("only matching terminal tool completion clears a pending approval", () => {
+  const store = state.createStore();
+  state.applyEvent(store, { kind: "PermissionRequest", sessionId: "A", perm: { id: "p1", tool: "Bash", cmd: "pwd" } });
+  const completion = { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "pwd" } };
+  state.applyEvent(store, { ...completion, session_id: "B" });
+  assert.equal(store.sessions.get("A")?.pendingPermission?.id, "p1");
+  state.applyEvent(store, { ...completion, session_id: "A", tool_input: { command: "ls" } });
+  assert.equal(store.sessions.get("A")?.pendingPermission?.id, "p1");
+  const s = state.applyEvent(store, { ...completion, session_id: "A" });
+  assert.equal(s.pendingPermission, null);
+  assert.equal(s.permissionAllowedAt, undefined);
+});

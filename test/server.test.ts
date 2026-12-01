@@ -255,3 +255,26 @@ function waitFor(pred: () => boolean, timeoutMs = 1000): Promise<void> {
     tick();
   });
 }
+
+test("disconnecting a held permission request reports cancellation exactly once", async () => {
+  let opened = false;
+  let cancelled = 0;
+  const srv = await startServer({
+    onPermission: (_payload, _settle, onDisconnect) => {
+      onDisconnect(() => { cancelled++; });
+      opened = true;
+    },
+  });
+  try {
+    const req = http.request(srv.url + "/permission", { method: "POST" });
+    req.on("error", () => {});
+    req.end(JSON.stringify({ id: "cancelled", sessionId: "A" }));
+    await waitFor(() => opened);
+    req.destroy();
+    await waitFor(() => cancelled === 1);
+    assert.equal((await request(srv.url, "POST", "/permission/cancelled/resolve")).status, 204);
+    assert.equal(cancelled, 1);
+  } finally {
+    await srv.close();
+  }
+});

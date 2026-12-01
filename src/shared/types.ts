@@ -62,6 +62,7 @@ export interface SessionState {
   updatedAt: number;
   /** monotonic seq when last entered `attention` */
   completedAt: number;
+  permissionAllowedAt?: number;
 }
 
 /** In-memory session store; `seq` is a monotonic counter (ordering, not time). */
