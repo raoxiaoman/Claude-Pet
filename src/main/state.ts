@@ -123,7 +123,7 @@ function pickPerm(p: WirePayload): PendingPermission | null {
   const raw =
     p.perm ?? p.permission ?? p.pendingPermission ?? p.permissionRequest;
   if (raw && typeof raw === "object") {
-    const tool = firstStr(raw.tool ?? raw.toolName ?? raw.tool_name) || "도구";
+    const tool = firstStr(raw.tool ?? raw.toolName ?? raw.tool_name) || "工具";
     const cmd =
       firstStr(
         raw.cmd ??
@@ -137,7 +137,7 @@ function pickPerm(p: WirePayload): PendingPermission | null {
     return out;
   }
   // Bare flag with no descriptor (e.g. {perm:true}) -> minimal placeholder.
-  if (raw) return { tool: "도구", cmd: "…" };
+  if (raw) return { tool: "工具", cmd: "…" };
   return null;
 }
 
@@ -176,7 +176,7 @@ function applyEvent(store: Store, payload: WirePayload): SessionState {
 
   // ── permission request: hold + call the pet (§2.2 priority 1) ──────────────
   if (event === "PermissionRequest" || perm) {
-    s.pendingPermission = perm || { tool: "도구", cmd: "…" };
+    s.pendingPermission = perm || { tool: "工具", cmd: "…" };
   } else {
     const prevState = s.state; // captured before mutation for transition checks
     // ── ① event -> PetState ──────────────────────────────────────────────────

@@ -4,8 +4,12 @@
  * IPC-driven feed (window.claudePet.onState). The session store is owned by the
  * main process; the renderer just receives snapshots and paints cards + the pet.
  */
+import workAtlas from "./assets/graphite-work-loop.webp?url";
+import litAtlas from "./assets/graphite-lit-idle.png?url";
+import graphiteRetinaAtlas from "./assets/graphite-retina-base.webp?url";
 import { FRAME_H, FRAME_W, ROW, ROW_ANIM, STATE_LABEL } from "../shared/constants";
-import type { ClaudePetBridge, PetAsset, SessionState, StatePayload } from "../shared/types";
+import type { ClaudePetBridge, PermissionDecision, PetAsset, SessionState, StatePayload } from "../shared/types";
+import { graphiteDisplayRow, graphiteWorkFrame } from "./graphite-animation";
 
 // ── shared constants (bundled directly; IPC still comes through the bridge) ──
 const bridge: ClaudePetBridge | null = window.claudePet ?? null;
@@ -19,6 +23,7 @@ const cardsEl = $("cards");
 const petSprite = $("petSprite");
 const widget = $("widget");
 const petCount = $("petCount");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // ── local card UI state + element bookkeeping ──
 interface CardLocal {
@@ -44,12 +49,10 @@ function iconFor(s: SessionState): string {
   if (WORKING.has(s.state)) return "spinner";
   return "none";
 }
-function bodyFor(s: SessionState): { text: string; label: boolean } {
+function bodyFor(s: SessionState): string {
   if (s.pendingPermission)
-    return { text: `\`${s.pendingPermission.tool}\` 실행 허가: ${s.pendingPermission.cmd}`, label: false };
-  if (s.state === "error") return { text: s.body || "오류가 발생했습니다.", label: false };
-  if (s.body) return { text: s.body, label: false };
-  return { text: STATE_LABEL[s.state] || "…", label: true };
+    return `${s.pendingPermission.tool} · ${s.pendingPermission.cmd}`;
+  return s.body || (s.state === "error" ? "发生错误。" : "");
 }
 
 const ICON_SVG: Record<string, string> = {
@@ -161,16 +164,23 @@ function buildCard(id: string): CardEl {
   const el = document.createElement("div") as CardEl;
   el.className = "card";
   el.innerHTML = `
-      <button class="card__close" title="닫기">×</button>
-      <span class="badge badge--latest" hidden>최신</span>
-      <span class="badge badge--plusn" hidden></span>
-      <div class="card__top"><div class="card__title"></div><div class="slot"></div><button class="slot-chev" hidden aria-label="펼치기"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
+      <div class="card__top">
+        <div class="card__status"><span class="slot" aria-hidden="true"></span><span class="card__status-text"></span></div>
+        <button type="button" class="card__close" title="关闭卡片" aria-label="关闭卡片">×</button>
+      </div>
+      <div class="card__title"></div>
       <div class="card__body"></div>
-      <div class="reply"><input type="text" placeholder="답장" /><button class="reply__send">답장</button></div>
       <div class="card__actions">
-        <button class="card__expand" hidden>펼치기</button>
-        <button class="card__replyBtn" hidden>답장</button>
-      </div>`;
+        <button type="button" class="card__terminal">打开终端 <span aria-hidden="true">↗</span></button>
+        <button type="button" class="card__expand" hidden aria-expanded="false">展开详情</button>
+        <button type="button" class="card__replyBtn" hidden>回复</button>
+      </div>
+      <div class="card__permission" hidden>
+        <button type="button" class="card__deny">拒绝</button>
+        <button type="button" class="card__allow">允许本次</button>
+      </div>
+      <div class="card__feedback" role="status" hidden></div>
+      <div class="reply"><input type="text" placeholder="回复" /><button class="reply__send">回复</button></div>`;
   el.querySelector<HTMLButtonElement>(".card__close")!.onclick = () => {
     els.delete(id);
     cardLocal.delete(id);
@@ -183,7 +193,21 @@ function buildCard(id: string): CardEl {
     render();
   };
   el.querySelector<HTMLButtonElement>(".card__expand")!.onclick = toggleExpand;
-  el.querySelector<HTMLButtonElement>(".slot-chev")!.onclick = toggleExpand;
+  const terminalButton = el.querySelector<HTMLButtonElement>(".card__terminal")!;
+  terminalButton.onclick = async () => {
+    terminalButton.disabled = true;
+    try {
+      await openSessionTerminal(id, el.querySelector<HTMLElement>(".card__feedback")!);
+    } finally {
+      terminalButton.disabled = false;
+    }
+  };
+  const decide = (decision: PermissionDecision): void => {
+    const request = cards.find((card) => card.sessionId === id)?.pendingPermission;
+    if (request) bridge?.resolvePermission(request.id || id, decision);
+  };
+  el.querySelector<HTMLButtonElement>(".card__deny")!.onclick = () => decide("deny");
+  el.querySelector<HTMLButtonElement>(".card__allow")!.onclick = () => decide("allow");
   el.querySelector<HTMLButtonElement>(".card__replyBtn")!.onclick = () => {
     local(id).replying = true;
     render();
@@ -195,9 +219,7 @@ function buildCard(id: string): CardEl {
     const msg = el.querySelector<HTMLInputElement>(".reply input")!.value;
     local(id).replying = false;
     bridge?.setReplyFocus(false);
-    if (s && s.pendingPermission) {
-      bridge?.resolvePermission(s.pendingPermission.id || id, "allow", msg);
-    } else if (s && bridge) {
+    if (s && !s.pendingPermission && bridge) {
       bridge.sendReply({ sessionId: id, message: msg });
     }
     render();
@@ -220,16 +242,27 @@ function buildCard(id: string): CardEl {
   return el;
 }
 
-function paintCard(el: CardEl, s: SessionState, { latest, plusN = 0 }: { latest: boolean; plusN?: number }): void {
+function paintCard(el: CardEl, s: SessionState, { latest }: { latest: boolean }): void {
   const l = local(s.sessionId);
-  el.querySelector<HTMLElement>(".card__title")!.textContent = s.title || "(제목 없음)";
-  const b = bodyFor(s);
+  el.querySelector<HTMLElement>(".card__title")!.textContent = s.title || "(无标题)";
   const body = el.querySelector<HTMLElement>(".card__body")!;
-  body.textContent = b.text;
-  body.classList.toggle("is-label", b.label);
+  const text = bodyFor(s);
+  body.textContent = text;
+  body.hidden = !text;
+  el.classList.toggle("is-latest", latest);
+  el.classList.toggle("needs-permission", !!s.pendingPermission);
+  el.querySelector<HTMLElement>(".card__permission")!.hidden = !s.pendingPermission;
+  el.querySelector<HTMLElement>(".card__close")!.hidden = !!s.pendingPermission;
 
   const slot = el.querySelector<HTMLElement>(".slot")!;
   const icon = iconFor(s);
+  el.dataset.status = icon;
+  el.querySelector<HTMLElement>(".card__status-text")!.textContent =
+    s.pendingPermission ? "等待审批"
+      : s.state === "error" ? "任务受阻"
+      : s.state === "attention" ? "已完成"
+      : s.state === "sleeping" ? "会话已结束"
+      : STATE_LABEL[s.state] || "会话就绪";
   if (el._icon !== icon) {
     el._icon = icon;
     slot.innerHTML =
@@ -244,22 +277,18 @@ function paintCard(el: CardEl, s: SessionState, { latest, plusN = 0 }: { latest:
               : '<div class="icon icon--error">!</div>';
   }
 
-  el.querySelector<HTMLElement>(".badge--latest")!.hidden = !latest;
-  const plus = el.querySelector<HTMLElement>(".badge--plusn")!;
-  plus.hidden = !plusN;
-  if (plusN) plus.textContent = `+${plusN}`;
-
   el.querySelector<HTMLButtonElement>(".card__replyBtn")!.hidden = l.replying;
   el.classList.toggle("is-replying", l.replying);
   el.classList.toggle("is-expanded", l.expanded);
 
   requestAnimationFrame(() => {
-    if (!l.expanded) l.truncatable = body.scrollHeight - body.clientHeight > 2;
-    el.classList.toggle("has-more", !!l.truncatable);
+    const title = el.querySelector<HTMLElement>(".card__title")!;
+    if (!l.expanded) l.truncatable = body.scrollHeight - body.clientHeight > 2 ||
+      title.scrollHeight - title.clientHeight > 2;
     const ex = el.querySelector<HTMLButtonElement>(".card__expand")!;
     ex.hidden = !l.truncatable || l.replying;
-    ex.textContent = l.expanded ? "접기" : "펼치기";
-    el.querySelector<HTMLButtonElement>(".slot-chev")!.hidden = !l.truncatable;
+    ex.textContent = l.expanded ? "收起详情" : "展开详情";
+    ex.setAttribute("aria-expanded", String(l.expanded));
   });
 }
 
@@ -269,7 +298,46 @@ function paintCard(el: CardEl, s: SessionState, { latest, plusN = 0 }: { latest:
 // Hover plays a one-shot wave (greeting once, then settles back to idle), not an
 // endless loop.
 const petEl = $("pet");
+const terminalNotice = $("terminalNotice");
+let terminalTapPending = false;
+let terminalNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+async function openSessionTerminal(id: string | undefined, feedback: HTMLElement): Promise<void> {
+  const result = await (bridge?.focusTerminal(id) ?? Promise.resolve("unsupported")).catch(() => "failed");
+  feedback.hidden = result === "opened";
+  feedback.textContent = result === "missing" ? "没有找到仍在运行的对应终端。"
+    : result === "unsupported" ? "当前支持在 Kaku 中打开会话。"
+    : result === "failed" ? "终端暂时无法切换，请重试。" : "";
+  if (feedback === terminalNotice) {
+    clearTimeout(terminalNoticeTimer);
+    if (!feedback.hidden) terminalNoticeTimer = setTimeout(() => { feedback.hidden = true; }, 3500);
+  }
+}
 const HOVER_ROW = ROW.waving;
+let graphite = false;
+let graphiteRetinaReady = false;
+const graphiteRetinaRows: Readonly<Record<number, number>> = {
+  [ROW.idle]: 0,
+  [ROW["running-right"]]: 1,
+  [ROW["running-left"]]: 2,
+  [ROW.failed]: 3,
+};
+let dragRow: number | null = null;
+let lastScreenX = 0;
+const eyeLayer = document.createElement("div");
+eyeLayer.style.cssText = "position:absolute;inset:0;pointer-events:none;background-repeat:no-repeat;opacity:0;transition:opacity 450ms";
+eyeLayer.style.backgroundImage = `url("${litAtlas}")`;
+eyeLayer.style.backgroundSize = `${6 * FRAME_W}px ${FRAME_H}px`;
+petSprite.append(eyeLayer);
+const workLayer = document.createElement("div");
+workLayer.style.cssText = "position:absolute;left:-64px;top:0;width:320px;height:208px;pointer-events:none;background-repeat:no-repeat";
+workLayer.style.backgroundImage = `url("${workAtlas}")`;
+workLayer.style.backgroundSize = `1280px ${9 * FRAME_H}px`;
+workLayer.hidden = true;
+petSprite.append(workLayer);
+let workElapsed = 0;
+let wasShowingWork = false;
+
 let hoverShot = false; // cursor is over the pet's VISIBLE pixels -> one-shot wave
 
 // Per-pixel hit test: sample the idle sprite's alpha so the wave only fires over
@@ -287,7 +355,7 @@ petEl.addEventListener("pointermove", (e) => {
   if (!dragging) hoverShot = isOverPet(e.clientX, e.clientY);
 });
 petEl.addEventListener("pointerleave", () => (hoverShot = false));
-// Right-click the pet -> native "펫 닫기" menu (Codex parity).
+// Right-click the pet -> native "펫 关闭" menu (Codex parity).
 petEl.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   bridge?.showPetMenu();
@@ -298,27 +366,36 @@ petEl.addEventListener("contextmenu", (e) => {
 //    pet. The main process tracks the window by the global cursor point, so it
 //    crosses monitor boundaries and survives HiDPI scale differences.
 let dragRAF = 0;
-let pinnedByClick = false; // a tap on the pet keeps the stack open (click affordance)
+let pinnedByClick = false; // 终端不可用时可通过任务卡片继续查看结果。
 let downX = 0,
   downY = 0,
   petMoved = false; // distinguishes a tap from a drag
 petEl.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return; // left button only
   dragging = true;
-  downX = e.clientX;
-  downY = e.clientY;
+  downX = lastScreenX = e.screenX;
+  downY = e.screenY;
+  dragRow = null;
   petMoved = false;
   try {
     petEl.setPointerCapture(e.pointerId);
   } catch {
     /* ignore */
   }
-  bridge?.dragStart();
   e.preventDefault();
 });
 petEl.addEventListener("pointermove", (e) => {
   if (!dragging) return;
-  if (Math.abs(e.clientX - downX) > 4 || Math.abs(e.clientY - downY) > 4) petMoved = true;
+  if (!petMoved) {
+    if (Math.abs(e.screenX - downX) <= 4 && Math.abs(e.screenY - downY) <= 4) return;
+    petMoved = true;
+    bridge?.dragStart();
+  }
+  const dx = e.screenX - lastScreenX;
+  if (petMoved && Math.abs(dx) >= 2) {
+    dragRow = dx > 0 ? ROW["running-right"] : ROW["running-left"];
+    lastScreenX = e.screenX;
+  }
   if (dragRAF) return;
   dragRAF = requestAnimationFrame(() => {
     dragRAF = 0;
@@ -328,6 +405,8 @@ petEl.addEventListener("pointermove", (e) => {
 function endPetDrag(e: PointerEvent): void {
   if (!dragging) return;
   dragging = false;
+  dragRow = null;
+  hoverShot = e.type !== "pointercancel" && isOverPet(e.clientX, e.clientY);
   if (dragRAF) {
     cancelAnimationFrame(dragRAF);
     dragRAF = 0;
@@ -337,18 +416,15 @@ function endPetDrag(e: PointerEvent): void {
   } catch {
     /* ignore */
   }
-  bridge?.dragEnd();
-  // A tap (no real movement) toggles the stack open — a reliable click target
-  // for the collapsed (1) badge, independent of the hover-to-expand path.
-  if (!petMoved) {
-    pinnedByClick = !pinnedByClick;
-    if (pinnedByClick) {
-      bridge?.setInteractive(true);
-      widget.classList.remove("is-collapsed");
-    } else {
-      stayOpen = false; // tapping to close also dismisses a shown completion result
+  if (petMoved) bridge?.dragEnd();
+  if (!petMoved && e.type !== "pointercancel") {
+    if (!terminalTapPending && hoverShot) {
+      terminalTapPending = true;
+      void openSessionTerminal(undefined, terminalNotice).then(() => {
+        pinnedByClick = !terminalNotice.hidden && cards.length > 0;
+        render();
+      }).finally(() => { terminalTapPending = false; });
     }
-    render();
     return;
   }
   // After dropping a real drag, if the cursor is outside the widget, tidy up
@@ -369,8 +445,9 @@ let frame = 0,
   renderRow = -1, // the row actually being drawn (may differ once a clip settles)
   oncePlayed = false; // a "once" clip for the current target has finished
 function tick(now: number): void {
-  // A hover wave overlays the state-driven row as a one-shot.
-  const target = hoverShot ? HOVER_ROW : curPetRow;
+  const waiting = graphite && (curPetRow === ROW.waving || curPetRow === ROW.waiting);
+  const activityRow = graphite ? graphiteDisplayRow(curPetRow) : curPetRow;
+  const target = dragRow ?? (hoverShot && !graphite ? HOVER_ROW : activityRow);
   if (target !== prevTarget) {
     prevTarget = target; // entering a row re-arms its one-shot
     oncePlayed = false;
@@ -386,10 +463,16 @@ function tick(now: number): void {
     acc = 0;
   }
   const a = ROW_ANIM[r] || ROW_ANIM[ROW.idle];
-  const fc = isPingpong(r) ? a.frames : Math.max(1, frameCounts[r] || a.frames);
-  if (last) acc += now - last;
+  const graphiteIdle = graphite && r === ROW.idle;
+  const fc = graphiteIdle ? 6 : isPingpong(r) ? a.frames : Math.max(1, frameCounts[r] || a.frames);
+  const elapsedSinceFrame = last ? now - last : 0;
+  acc += elapsedSinceFrame;
   last = now;
-  if (acc >= a.ms) {
+  if (reducedMotion.matches) {
+    frame = 0;
+    dir = 1;
+    acc = 0;
+  } else if (acc >= (graphiteIdle ? 180 : a.ms)) {
     acc = 0;
     if (isPingpong(r)) {
       frame += dir;
@@ -403,7 +486,27 @@ function tick(now: number): void {
     }
   }
   if (frame >= fc) frame = 0;
-  petSprite.style.backgroundPosition = `${-frame * FRAME_W}px ${-r * FRAME_H}px`;
+  eyeLayer.hidden = !graphiteIdle;
+  const eyesLit = graphiteIdle && (waiting || hoverShot);
+  eyeLayer.style.transitionDuration = reducedMotion.matches ? "0ms" : eyesLit ? "140ms" : "450ms";
+  eyeLayer.style.opacity = eyesLit ? "1" : "0";
+  eyeLayer.style.backgroundPosition = `${-frame * FRAME_W}px 0`;
+  const working = graphite && curPetRow === ROW.running;
+  // 审批或拖动期间暂停循环，恢复时沿用同一轮任务的动画位置。
+  if (!working && !waiting) workElapsed = 0;
+  const showWork = working && dragRow === null;
+  workLayer.hidden = !showWork;
+  if (showWork) {
+    if (wasShowingWork) workElapsed += elapsedSinceFrame;
+    const i = graphiteWorkFrame(workElapsed, reducedMotion.matches);
+    workLayer.style.backgroundPosition = `${-(i % 4) * 320}px ${-Math.floor(i / 4) * FRAME_H}px`;
+  }
+  wasShowingWork = showWork;
+  const retinaRow = graphiteRetinaRows[r];
+  const useRetina = graphite && graphiteRetinaReady && retinaRow !== undefined && !showWork;
+  petSprite.classList.toggle("uses-graphite-retina", useRetina);
+  const visibleRow = useRetina ? retinaRow : r;
+  petSprite.style.backgroundPosition = showWork ? "192px 0" : `${-frame * FRAME_W}px ${-visibleRow * FRAME_H}px`;
   requestAnimationFrame(tick);
 }
 
@@ -448,6 +551,17 @@ collapseBtn.onclick = (e) => {
 // ── load the sprite (path from main) + 🐾 fallback + autoDetectFrames ──
 function applyPetAsset(asset: PetAsset | null | undefined): void {
   const url = asset && asset.spritesheetUrl;
+  graphite = asset?.meta.id === "sd-gundam-graphite";
+  widget.classList.toggle("graphite-pet", graphite);
+  if (graphite) {
+    // Retina 图集沿用标准帧坐标，资源加载时可继续显示兼容图集。
+    const retina = new Image();
+    retina.onload = () => {
+      petSprite.style.setProperty("--graphite-retina-url", `url("${graphiteRetinaAtlas}")`);
+      graphiteRetinaReady = true;
+    };
+    retina.src = graphiteRetinaAtlas;
+  }
   if (!url) {
     petSprite.classList.add("is-fallback");
     return;

@@ -131,6 +131,8 @@ export interface BridgeConstants {
 }
 
 /** The API exposed on `window.claudePet` by the preload bridge. */
+export type TerminalFocusResult = "opened" | "missing" | "unsupported" | "failed";
+
 export interface ClaudePetBridge {
   /** Wire protocol tag, so the renderer can assert compatibility. */
   protocol: string;
@@ -144,6 +146,7 @@ export interface ClaudePetBridge {
   runUpdate(): void;
   /** Pop the native right-click menu over the pet (펫 닫기). */
   showPetMenu(): void;
+  focusTerminal(sessionId?: string): Promise<TerminalFocusResult>;
   /** Toggle window click-through on #widget enter/leave. */
   setInteractive(interactive: boolean): void;
   /** Promote/demote the panel's key focus while a reply field is open. */

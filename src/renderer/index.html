@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:;" />
@@ -10,19 +10,20 @@
   <!-- Pet widget (= real product components ⑤⑥). No mock panel / stage. -->
   <div class="widget" id="widget">
     <div class="update-toast" id="updateToast" hidden>
-      <div class="update-toast__text">새 버전 <span id="updateVersion"></span></div>
+      <div class="update-toast__text">新版本 <span id="updateVersion"></span></div>
       <div class="update-toast__actions">
-        <button class="update-toast__btn update-toast__btn--primary" id="updateBtn">업데이트</button>
-        <button class="update-toast__btn" id="updateLater" title="나중에" aria-label="나중에">나중에</button>
+        <button class="update-toast__btn update-toast__btn--primary" id="updateBtn">更新</button>
+        <button class="update-toast__btn" id="updateLater" title="稍后" aria-label="稍后">稍后</button>
       </div>
     </div>
     <div class="cards" id="cards"></div>
     <div class="pet" id="pet">
       <div class="pet__sprite" id="petSprite"></div>
+      <div class="pet__terminal-notice" id="terminalNotice" role="status" hidden></div>
       <div class="pet__count" id="petCount" hidden>0</div>
       <!-- collapse chevron lives at the pet's top-right, same slot as the count
            badge (they're mutually exclusive by collapse state) -->
-      <button class="collapse" id="collapse" title="스택 접기/펴기" aria-label="스택 접기">
+      <button class="collapse" id="collapse" title="收起或展开任务卡片" aria-label="收起或展开任务卡片">
         <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <div class="pet__say" id="petSay" hidden></div>

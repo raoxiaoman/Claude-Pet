@@ -10,10 +10,15 @@
 import type { WirePayload } from "../shared/types";
 
 const SCENARIOS: Record<string, WirePayload[]> = {
+  graphite: [
+    { t: 0, kind: "SessionStart", sessionId: "graphite-preview" },
+    { t: 6000, kind: "UserPromptSubmit", sessionId: "graphite-preview", title: "双剑启动演示" },
+    { t: 12000, kind: "SessionEnd", sessionId: "graphite-preview" },
+  ],
   // ① single task full cycle: thinking -> working(spinner) -> done(green-check)
   single: [
     { t: 0, kind: "SessionStart", sessionId: "A" },
-    { t: 250, kind: "UserPromptSubmit", sessionId: "A", title: "Longmemeval-s 점수 보고" },
+    { t: 250, kind: "UserPromptSubmit", sessionId: "A", title: "查看 Longmemeval-s 分数" },
     { t: 800, kind: "PreToolUse", sessionId: "A" },
     { t: 1700, kind: "PostToolUse", sessionId: "A" },
     { t: 2500, kind: "PreToolUse", sessionId: "A" },
@@ -22,7 +27,7 @@ const SCENARIOS: Record<string, WirePayload[]> = {
       t: 4300,
       kind: "Stop",
       sessionId: "A",
-      body: "좋습니다. 점수 집계 경로 두 개를 확인했어요 — 오래된 answer/judge 하니스와 신규 경로. 둘의 차이를 표로 정리했고, 필요하면 바로 이어서 더 깊게 파고들 수 있습니다.",
+      body: "已核对旧版 answer/judge 和新版两条分数汇总路径，并整理了差异。",
     },
   ],
 
@@ -32,7 +37,7 @@ const SCENARIOS: Record<string, WirePayload[]> = {
     { t: 150, kind: "UserPromptSubmit", sessionId: "A", title: "docs: promote techspec int…" },
     { t: 400, kind: "PreToolUse", sessionId: "A" },
     { t: 700, kind: "SessionStart", sessionId: "B" },
-    { t: 850, kind: "UserPromptSubmit", sessionId: "B", title: "Longmemeval-s 점수 보고" },
+    { t: 850, kind: "UserPromptSubmit", sessionId: "B", title: "查看 Longmemeval-s 分数" },
     { t: 1100, kind: "PreToolUse", sessionId: "B" },
     { t: 1500, kind: "Stop", sessionId: "A", body: "반갑습니다. 작업 이어갈 것 있으면 바로 처리하겠습니다." },
     { t: 2000, kind: "SessionStart", sessionId: "C" },

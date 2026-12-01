@@ -48,6 +48,10 @@ const api: ClaudePetBridge = {
     ipcRenderer.send(C.IPC.SHOW_PET_MENU);
   },
 
+  focusTerminal(sessionId?: string) {
+    return ipcRenderer.invoke(C.IPC.FOCUS_TERMINAL, sessionId);
+  },
+
   setInteractive(interactive: boolean): void {
     ipcRenderer.send(C.IPC.SET_INTERACTIVE, !!interactive);
   },

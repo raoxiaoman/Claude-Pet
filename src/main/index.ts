@@ -21,6 +21,7 @@ import * as permission from "./permission";
 import * as server from "./server";
 import * as hooksInstall from "./hooks-install";
 import * as updateCheck from "./update-check";
+import { focusClaudeTerminal } from "./terminal-focus";
 import { SCENARIOS } from "./mock-scenarios";
 import type { PetAsset, PermissionDecision, StatePayload, WirePayload } from "../shared/types";
 
@@ -89,6 +90,22 @@ function resolvePetAsset(): void {
  * Wire renderer -> main IPC.
  */
 function wireIpc(): void {
+  ipcMain.handle(C.IPC.FOCUS_TERMINAL, (event, sessionId?: string) => {
+    if (event.sender !== petWindow?.webContents) return "failed";
+    if (sessionId !== undefined) {
+      if (typeof sessionId !== "string" || !store.sessions.has(sessionId)) return "missing";
+      return focusClaudeTerminal([sessionId]);
+    }
+    const active = C.WORKING_STATES;
+    const priority = (session: StatePayload["cards"][number]): number =>
+      session.pendingPermission ? 2 : active.includes(session.state) ? 1 : 0;
+    const candidates = [...store.sessions.values()]
+      .filter((session) => session.state !== "sleeping")
+      .sort((a, b) => priority(b) - priority(a) || b.updatedAt - a.updatedAt)
+      .map((session) => session.sessionId);
+    return focusClaudeTerminal(candidates, true);
+  });
+
   ipcMain.on(C.IPC.SET_INTERACTIVE, (_e, interactive) => {
     win.setInteractive(petWindow, !!interactive);
   });
@@ -112,7 +129,7 @@ function wireIpc(): void {
 
   // Right-click the pet -> native menu (펫 닫기).
   ipcMain.on(C.IPC.SHOW_PET_MENU, () => {
-    const menu = Menu.buildFromTemplate([{ label: "펫 닫기", click: () => app.quit() }]);
+    const menu = Menu.buildFromTemplate([{ label: "退出桌宠", click: () => app.quit() }]);
     menu.popup({ window: petWindow ?? undefined });
   });
 
@@ -135,7 +152,8 @@ function wireIpc(): void {
   });
 
   ipcMain.on(C.IPC.RESOLVE_PERMISSION, (_e, { id, decision, message } = {}) => {
-    const verdict: PermissionDecision = decision === "deny" ? "deny" : "allow";
+    if (decision !== "allow" && decision !== "deny") return;
+    const verdict: PermissionDecision = decision;
 
     // Settle the held HTTP request via the bridge. The bridge picks the right
     // wire envelope for the request form and settles the open /permission
@@ -251,6 +269,7 @@ function replayScenario(key = "single"): void {
   store.sessions.clear();
   store.seq = 0;
   const events = SCENARIOS[key] || SCENARIOS.single;
+  if (key === "graphite") mockTimers.push(setTimeout(() => replayScenario(key), 14000));
   for (const ev of events) {
     mockTimers.push(
       setTimeout(() => {
@@ -270,9 +289,9 @@ function replayContinuation(sessionId: string, decision: PermissionDecision): vo
     decision === "allow"
       ? [
           { t: 200, kind: "PostToolUse", sessionId },
-          { t: 1100, kind: "Stop", sessionId, body: "정리 후 재빌드 완료. 이어서 진행할게요." },
+          { t: 1100, kind: "Stop", sessionId, body: "清理并重新构建完成，继续处理。" },
         ]
-      : [{ t: 200, kind: "Stop", sessionId, body: "알겠습니다. 그 명령은 건너뛰고 다른 방법을 찾을게요." }];
+      : [{ t: 200, kind: "Stop", sessionId, body: "已跳过该命令，将尝试其他方法。" }];
   for (const ev of tail) {
     mockTimers.push(
       setTimeout(() => {
@@ -391,7 +410,10 @@ app.whenReady().then(async () => {
     maybeStartUpdateChecks(); // packaged-app only; surfaces a newer GitHub release
     // Phase 0: replay a mock so the renderer is visible WITHOUT Claude Code.
     // When hooks are live, real /state events drive the store instead.
-    if (HOOKS_DISABLED) replayScenario("single");
+    if (HOOKS_DISABLED && process.env.CLAUDE_PET_DEMO === "graphite") {
+      replayScenario("graphite");
+    }
+    if (HOOKS_DISABLED && process.env.CLAUDE_PET_DEMO === "1") replayScenario("single");
   });
   petWindow.on("closed", () => {
     petWindow = null;

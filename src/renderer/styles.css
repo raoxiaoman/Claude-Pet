@@ -77,6 +77,7 @@ body {
   display: flex; flex-direction: column; align-items: flex-end;
   z-index: 5;
 }
+.widget.graphite-pet { --pet-scale: 0.792; right: 44px; }
 .widget.is-collapsed .cards { max-height: 0; opacity: 0; pointer-events: none; transform: translateY(8px); }
 /* Collapsed: shrink the widget to the pet's width so the hover/expand hitbox is
    the pet — not the full card-width box (the empty left area where cards would
@@ -109,115 +110,107 @@ body {
 /* 위쪽만 페이드(오래된 카드 스크롤 아웃). 아래는 페이드 없음 — 최신 카드 항상 또렷 */
 .cards.fade-top { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 42px, #000 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 42px, #000 100%); }
 
-/* 카드 */
+/* 会话面板沿用机体的石墨、钢蓝与金色。 */
 .card {
+  --panel-text: #f0f3f8;
+  --panel-muted: #aeb9c9;
+  --panel-edge: #50607870;
+  --status-color: #aebcd1;
   position: relative;
-  flex: none;            /* flex 컬럼이 카드를 내용보다 작게 못 찌그러뜨리게(본문 클리핑 방지) */
-  background: var(--card-bg);
-  border-radius: var(--card-radius);
-  padding: var(--card-pad-y) var(--card-pad-x);
-  box-shadow: var(--card-shadow);
-  min-height: var(--card-min-h);
+  flex: none;
+  padding: 12px 14px 13px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 13px;
+  background: linear-gradient(154deg, #2d3849 0%, #202936 42%, #171f2b 100%);
+  color: var(--panel-text);
+  box-shadow: 0 10px 23px #080d1770, inset 0 1px #ffffff12;
   transform-origin: bottom right;
-  transition: transform .26s cubic-bezier(.2,.8,.2,1), opacity .2s, box-shadow .15s, background .15s;
+  transition: transform .26s cubic-bezier(.2,.8,.2,1), opacity .2s, border-color .16s;
+  font-family: "PingFang SC", "Avenir Next", sans-serif;
 }
-/* hover emphasis: a deeper shadow (card lifts) + a touch brighter — no layout
-   shift. Same blur as the base shadow so it doesn't clip against .cards. */
-.card:hover { background: #FFFFFF; box-shadow: 0 8px 22px rgba(0,0,0,0.30); }
-.card.is-new { animation: cardIn .26s cubic-bezier(.2,.8,.2,1); }   /* 진입 애니는 신규 카드 1회만 */
-@keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
-.card.is-leaving { opacity: 0; transform: translateY(8px) scale(.96); }
+.card:hover { border-color: #6d7d96; }
+.card.is-latest { border-top-color: #73948d; }
+.card.needs-permission { --panel-edge: #c9954d; border-top-color: #f3c679; }
+.card.is-new { animation: cardIn .26s cubic-bezier(.2,.8,.2,1); }
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(10px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+.card.is-leaving { opacity: 0; transform: translateY(8px) scale(.97); }
+.card [hidden] { display: none; }
 
-.card__top { display: flex; align-items: flex-start; gap: 8px; }
+.card__top {
+  display: flex; align-items: center; justify-content: space-between; min-height: 24px;
+  margin-bottom: 6px;
+}
+.card__status {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: var(--status-color); font-size: 11px; font-weight: 650; line-height: 1.3;
+}
+.card[data-status="spinner"] { --status-color: #90c9ff; }
+.card[data-status="check"] { --status-color: #9bdec7; }
+.card[data-status="clock"] { --status-color: #f5ca82; }
+.card[data-status="error"] { --status-color: #ffa4aa; }
 .card__title {
-  flex: 1; min-width: 0;
-  font-size: var(--title-size); font-weight: var(--title-weight); color: var(--title-color);
-  line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-bottom: 4px; font-size: 14px; font-weight: 650; line-height: 1.45;
+  overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  word-break: break-word;
 }
-.card__body {
-  margin-top: 2px;
-  font-size: var(--body-size); font-weight: var(--body-weight); line-height: var(--body-lh);
-  color: var(--body-color);
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-}
-.card__body.is-label { color: var(--label-color); }
+.card.is-expanded .card__title,
 .card.is-expanded .card__body { -webkit-line-clamp: unset; }
-
-/* 상태 아이콘 (우상단) */
-/* The slot reserves the 20x20 icon box even when the icon is "none", so the
-   title row's height can't change when hover swaps the icon for the same-sized
-   expand chevron (.slot-chev). Without this an icon-less card grew ~3.5px taller
-   on hover (most visible with longer English titles/bodies that wrap to 2 lines,
-   making the body truncatable → the chevron appears). The 1px optical nudge now
-   lives on the slot so the centered icon and the chevron land identically. */
-.slot { width: 20px; height: 20px; flex: none; margin-top: 1px; display: grid; place-items: center; }
-.icon { width: 20px; height: 20px; flex: none; }
+.card__body {
+  font-size: 12px; line-height: 1.55; color: var(--panel-muted);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  overflow-wrap: anywhere; white-space: pre-line;
+}
+.card.needs-permission .card__body {
+  padding: 7px 8px; border: 1px solid #687a943b; border-radius: 7px;
+  background: #0c121c82; color: #e3d3b7;
+  font-family: "SF Mono", Menlo, "PingFang SC", monospace;
+}
+.slot { width: 12px; height: 12px; display: grid; place-items: center; }
+.slot:empty::after { content: ""; border: 1px solid currentColor; border-radius: 50%; width: 6px; height: 6px; }
+.icon { width: 12px; height: 12px; }
 .icon--spinner {
-  border-radius: 50%;
-  border: 2px solid var(--spinner-track);
-  border-top-color: var(--spinner-head);
-  animation: spin .55s linear infinite;
+  border: 1.5px solid #90c9ff46; border-top-color: currentColor; border-radius: 50%;
+  animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.icon--check { border-radius: 50%; background: var(--check-green); display: grid; place-items: center; }
-.icon--check svg { width: 12px; height: 12px; }
-.icon--clock { color: var(--clock-color); }
-.icon--error { border-radius: 50%; background: var(--error-red); display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 13px; }
+.icon--check, .icon--error { display: grid; place-items: center; font-size: 11px; }
+.icon svg { width: 12px; height: 12px; }
 
-/* 배지 */
-.badge {
-  position: absolute; font-size: 10.5px; font-weight: 650; line-height: 1;
-  padding: 3px 8px; border-radius: 9px;
+.card__actions, .card__permission:not([hidden]) {
+  display: flex; align-items: center; gap: 8px; margin-top: 9px;
 }
-.badge--latest { top: -8px; left: 14px; background: var(--badge-latest-bg); color: var(--badge-latest-fg); box-shadow: 0 1px 4px rgba(0,0,0,.18); }
-.badge--plusn { bottom: -9px; left: 50%; transform: translateX(-50%); background: var(--badge-plusn-bg); color: var(--badge-plusn-fg); box-shadow: 0 1px 5px rgba(0,0,0,.3); }
-
-/* hover 컨트롤 */
-.card__close {
-  position: absolute; top: -8px; left: -8px; width: 18px; height: 18px; border-radius: 50%;
-  background: var(--close-chip-bg); color: var(--close-chip-fg); border: none; cursor: pointer;
-  display: grid; place-items: center; font-size: 12px; line-height: 1;
-  opacity: 0; transform: scale(.8); transition: opacity .12s, transform .12s;
+.card__actions { padding-top: 9px; border-top: 1px solid #a6b7cf26; }
+.card__permission:not([hidden]) { justify-content: flex-end; }
+.card button, .card .reply__send {
+  min-height: 28px; padding: 4px 9px; border-radius: 7px;
+  border: 1px solid #a6b7cf50; background: #34445d; color: var(--panel-text);
+  font: 600 11.5px "PingFang SC", "Avenir Next", sans-serif;
+  cursor: pointer; white-space: nowrap;
+  transition: background .14s, border-color .14s, color .14s;
 }
-.card:hover .card__close { opacity: 1; transform: scale(1); }
-/* 하단 우측 액션 pill (펼치기/답장) — 카드 아래 모서리에 걸침, hover 시 노출 */
-.card__actions {
-  position: absolute; right: 14px; bottom: -13px;
-  display: flex; gap: 6px;
-  opacity: 0; transform: translateY(-3px); transition: opacity .12s, transform .12s;
-  pointer-events: none;
+.card button:hover { border-color: #a0b0c6; background: #475b76; }
+.card button:focus-visible { outline: 2px solid #c9e3ff; outline-offset: 2px; }
+.card button:disabled { opacity: .55; cursor: wait; }
+.card .card__terminal span { margin-left: 3px; color: #b4d8ff; }
+.card .card__expand, .card .card__close, .card .card__deny { background: transparent; }
+.card .card__expand { border-color: transparent; color: var(--panel-muted); }
+.card .card__close { margin-right: -4px; border-color: transparent; color: var(--panel-muted); min-width: 24px; min-height: 24px; padding: 0; font-size: 17px; }
+.card .card__deny { color: #ffb1b5; border-color: #a75c66; }
+.card .card__allow { background: #f5ca82; border-color: #f5ca82; color: #251a0b; }
+.card .card__allow:hover { background: #ffdb9c; border-color: #ffdb9c; }
+.card .card__replyBtn { display: none; }
+.card__feedback { margin-top: 7px; color: #f5ca82; font-size: 11px; line-height: 1.4; }
+.pet__terminal-notice {
+  position: absolute; bottom: 7px; right: calc(100% + 8px); width: 144px;
+  padding: 8px 10px; border-radius: 8px; background: #202936;
+  border: 1px solid #667991; color: #f0f3f8; font-size: 11px; pointer-events: none;
 }
-.card:hover .card__actions { opacity: 1; transform: none; pointer-events: auto; }
-.card__replyBtn {
-  margin: 0; font: inherit; font-size: calc(12px * var(--ui-scale)); font-weight: 600; cursor: pointer; white-space: nowrap;
-  background: #ECECEF; color: #5A5E66; border: 1px solid rgba(0,0,0,.05);
-  border-radius: 999px; padding: 6px 14px; box-shadow: 0 2px 7px rgba(0,0,0,.14);
+@media (prefers-reduced-motion: reduce) {
+  .card .icon--spinner { animation: none; }
 }
-.card__replyBtn:hover { background: #E2E2E6; }
-/* Free-text reply can't reach a running session without blocking the Stop hook
-   (no official injection channel), so the reply button stays hidden — the pet
-   is a monitor. The reply field below is unreachable as a result. */
-.card__replyBtn { display: none; }
-/* 펼치기 = 정식 표면: 흰색 텍스트 pill (bottom-right overhang) */
-.card__expand {
-  margin: 0; font: inherit; font-size: calc(12px * var(--ui-scale)); font-weight: 600; cursor: pointer; white-space: nowrap;
-  background: #FFFFFF; color: #1B1B1F; border: 1px solid rgba(0,0,0,.07);
-  border-radius: 999px; padding: 6px 14px; box-shadow: 0 2px 8px rgba(0,0,0,.16);
-}
-.card__expand:hover { background: #F3F3F5; }
-/* 진입 트리거 = 우상단 상태아이콘 슬롯을 hover 시 '›'(오른쪽) chevron으로 시분할(소형 회색 원) */
-.slot-chev {
-  display: none; place-items: center; padding: 0; cursor: pointer; flex: none;
-  /* SAME 20px as the status icon so swapping them on hover doesn't change the
-     title-row height (no more title↔body gap jump). */
-  width: 20px; height: 20px; border-radius: 50%; margin-top: 1px;
-  background: #ECECEF; color: #6A6E76; border: none;
-}
-.slot-chev svg { width: 14px; height: 14px; transition: transform .18s; }
-.slot-chev svg path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.card.has-more:hover .slot { display: none; }
-.card.has-more:hover .slot-chev { display: grid; }
-.card.is-expanded .slot-chev svg { transform: rotate(90deg); }   /* › → ⌄ when expanded */
 
 /* 인라인 답장 */
 .reply { margin-top: 11px; padding-top: 11px; border-top: 1px solid #ECECEE; display: none; gap: 8px; align-items: center; }
@@ -267,7 +260,8 @@ body {
   display: grid; place-items: center;
   border: 2px solid rgba(255,255,255,.92); box-shadow: 0 2px 8px rgba(0,0,0,.30);
 }
-.widget:not(.is-collapsed) .pet__count { display: none; } /* 펼치면 카드가 보이므로 배지 숨김 */
+.pet__count[hidden],
+.widget:not(.is-collapsed) .pet__count { display: none; }
 .pet__sprite {
   width: var(--pet-frame-w); height: var(--pet-frame-h);
   transform: scale(var(--pet-scale)); transform-origin: top left;
@@ -278,12 +272,16 @@ body {
   image-rendering: auto;
   background-position: 0 0;
 }
-.pet__sprite.is-fallback {
+.pet__sprite.uses-graphite-retina {
+  background-image: var(--graphite-retina-url);
+  background-size: 1536px 832px;
+}
+.pet__sprite.is-fallback:not(.uses-graphite-retina) {
   background: linear-gradient(160deg, #d9456b, #ff9a62);
   border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,.4);
   display: grid; place-items: center; transform: scale(var(--pet-scale)); transform-origin: top left;
 }
-.pet__sprite.is-fallback::after { content: "🐾"; font-size: 64px; }
+.pet__sprite.is-fallback:not(.uses-graphite-retina)::after { content: "🐾"; font-size: 64px; }
 .pet__say {
   position: absolute; bottom: calc(100% - 6px); left: -6px;
   background: #EAEAEE; color: #3A3A40; font-size: 12.5px; font-weight: 500;

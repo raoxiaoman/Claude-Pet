@@ -96,11 +96,11 @@ export const WORKING_STATES: readonly PetState[] = Object.freeze([
 
 // Progress label shown in the body slot before `body` is filled (docs/03 §3.2).
 export const STATE_LABEL: Partial<Record<PetState, string>> = Object.freeze({
-  thinking: "생각 중",
-  working: "생각 중",
-  juggling: "서브에이전트 가동 중",
-  sweeping: "정리 중",
-  carrying: "worktree 생성",
+  thinking: "思考中",
+  working: "思考中",
+  juggling: "子代理运行中",
+  sweeping: "整理中",
+  carrying: "正在创建工作树",
 });
 
 // ── IPC channel names (shared by main, preload, renderer) ──────────────────
@@ -118,6 +118,7 @@ export const IPC = Object.freeze({
   UPDATE_AVAILABLE: "pet:update-available", // main -> renderer  (UpdateInfo): a newer GitHub release exists
   RUN_UPDATE: "pet:run-update", // renderer -> main: run the install one-liner in Terminal + relaunch
   SHOW_PET_MENU: "pet:show-menu", // renderer -> main: pop the native right-click menu (펫 닫기)
+  FOCUS_TERMINAL: "pet:focus-terminal",
 });
 
 // ── wire / protocol tags (docs/05 §3.2, §5) ────────────────────────────────
