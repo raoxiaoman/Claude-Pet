@@ -1,12 +1,8 @@
 # Claude-Pet — Technical Spec (docs)
 
-The technical spec (docs-as-code) for a service that uses an on-screen desktop pet to **visualize the work state of Claude Code (CLI) in real time** and lets you send replies straight from the pet's cards. There is a single goal — **pixel-perfectly reproduce OpenAI Codex's pet experience** while being **natively compatible** with Codex pet assets (`~/.codex/pets/`) and **cross-platform** (macOS first).
+This index preserves the upstream technical specifications and design decisions for Claude-Pet, a macOS desktop companion that displays Claude Code activity and handles explicit permission decisions.
 
-> **Status**: Pre-Phase 0 (design locked). No code yet. This spec fixes the agreement before implementation begins.
-
-## One-line definition
-
-> A desktop app that shows the state of a Claude Code session with **exactly the same UX as a Codex pet** (a floating pet in the bottom-right + a stack of work cards + inline replies). Assets are compatible with the Codex/Petdex ecosystem as-is.
+> The specs and prototype below describe the original design, not the current fork UI. For the multi-session panel, permission queue, Graphite Gundam animations, and source build instructions, start with the [fork README](../README.md).
 
 ## Why we are building this (summary)
 
@@ -68,7 +64,7 @@ Details: [00-overview/vision.md](00-overview/vision.md), [06-product/strategy.md
 
 ## Relationship to the source material
 
-The factual grounding for this spec lives in the internal [`refs/`](../refs/README.md) — Codex pet screen recordings, screenshots, the real pet asset (`nezu`), and primary-source research (official OpenAI/Anthropic docs). The backend is grounded in the official Claude Code hook/SDK docs.
+The factual grounding for this spec lives in the upstream local-only `refs/` directory (not included in this repository) — Codex pet screen recordings, screenshots, the real pet asset (`nezu`), and primary-source research (official OpenAI/Anthropic docs). The backend is grounded in the official Claude Code hook/SDK docs.
 
 ## Credibility labels
 

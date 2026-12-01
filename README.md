@@ -1,118 +1,55 @@
-<div align="center">
-  <h1>🐾 Claude-Pet</h1>
-</div>
+# Claude-Pet · Graphite Gundam Edition
 
-<div align="center">
-  <h3>A floating desktop pet that mirrors your Claude Code session.</h3>
-</div>
+A floating macOS companion for Claude Code. See which sessions are working, which need permission, and which have finished without switching back to the terminal.
 
-<div align="center">
-  <img src="https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white" alt="Electron 33">
-  <img src="https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white" alt="TypeScript 6">
-  <img src="https://img.shields.io/badge/electron--vite-5-646CFF?logo=vite&logoColor=white" alt="electron-vite 5">
-  <img src="https://img.shields.io/badge/status-WIP-orange" alt="Status: WIP">
-</div>
+This public fork of [amsminn/Claude-Pet](https://github.com/amsminn/Claude-Pet) is based on upstream `v0.3.15`. The custom changes live on [`custom/graphite-gundam`](https://github.com/raoxiaoman/Claude-Pet/tree/custom/graphite-gundam). The app is still called **Claude-Pet**: Gundam is an optional character, not the app's identity.
 
-<br>
+## What this fork changes
 
-<div align="center">
-  <img src="docs/media/demo.gif" alt="Claude-Pet — a floating pet (nezuko, loaded from ~/.codex/pets) mirrors Claude Code sessions as a card stack" width="360">
-</div>
+- **Multi-session panel:** a compact list shows each session once, with details for the selected session. Pending permissions appear first, and the queue shows how many are waiting.
+- **Permission controls:** the deny and allow-once buttons stay visible while long commands scroll separately. When the matching command completes in the original terminal or the request disconnects, the pet clears the stale prompt. Clearing a prompt is not treated as approval.
+- **Graphite Gundam animations:** dim breathing eyes at rest, brighter eyes on hover, directional running while dragged, and a dual-sword work loop with an eye sweep on its first cycle. Pending requests get an amber waiting effect, and an explicit allow from the pet triggers a short confirmation animation.
+- **App appearance:** common UI labels default to Simplified Chinese, and the macOS app icon uses a character-independent terminal design.
 
-<br>
+## Run from source on macOS
 
-Claude-Pet is a floating desktop companion that turns Claude Code's live activity into a glanceable card stack — thinking, running a tool, waiting on a permission, done — and lets you approve or deny a tool permission right from the card. It recreates the OpenAI Codex desktop-pet experience for Claude Code (CLI), and is **asset-compatible** with the Codex pet ecosystem (`~/.codex/pets/`).
-
-> [!TIP]
-> Pet sprites load natively from `~/.codex/pets/`. Drop in any Codex-compatible pet and Claude-Pet animates it; with no pet installed it falls back to a 🐾.
-
-## Install (macOS)
+The upstream installer installs the original project, not this edition. To run the fork, check out its custom branch explicitly:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/amsminn/Claude-Pet/main/scripts/install.sh | bash
+git clone --branch custom/graphite-gundam https://github.com/raoxiaoman/Claude-Pet.git
+cd Claude-Pet
+npm ci
+npm run dev
 ```
 
-Installs (or upgrades) Claude-Pet into `/Applications` and launches it. When a newer release is out the pet shows an **Update** toast — clicking it re-runs this installer in Terminal and relaunches the app for you. You can also just **re-run the same command** any time to update.
-
-It is delivered over `curl`, so macOS does not quarantine it and it launches with no Gatekeeper "unidentified developer" prompt (the app is free, ad-hoc-signed — not notarized). Prefer to read before you run? Fetch and inspect the script first:
+By default the app registers loopback HTTP hooks in `~/.claude/settings.json` for live Claude Code sessions. If you only want to preview the panel with sample activity, launch without registering hooks:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/amsminn/Claude-Pet/main/scripts/install.sh
-less install.sh && bash install.sh
+CLAUDE_PET_NO_HOOKS=1 CLAUDE_PET_DEMO=graphite npm run dev
 ```
 
-> Apple Silicon + Intel. Windows/Linux are not supported yet.
+### Use a custom character
 
-## Quickstart
+Claude-Pet discovers compatible pets under `~/.codex/pets/` and loads the first discovered pet at launch. A pet directory contains `pet.json` and the spritesheet referenced by `spritesheetPath`. Without a usable local pet, the app falls back to 🐾.
+
+The Gundam-specific overlays are included in the source, but the complete standalone Codex pet pack is not distributed here. Those overlays activate only when the loaded pet has the manifest ID `sd-gundam-graphite`. The demo command simulates session activity; it does not install or select a character. See the [asset format reference](docs/02-asset-compat/codex-pet-assets.md) for the supported atlas layout.
+
+### Package locally
 
 ```bash
-npm install
-npm run dev          # electron-vite dev server (HMR)
+npm run dist -- --mac --publish never
 ```
 
-Build and run the packaged app:
+This writes a macOS ZIP to `dist/` without publishing a release. The packaged app still checks **upstream** for releases by default. To avoid replacing your custom build with an upstream release, don't use the in-app update button; launch with `CLAUDE_PET_NO_UPDATE_CHECK=1` to disable the check for that process.
+
+## Development
 
 ```bash
-npm run build        # bundle main / preload / renderer -> out/
-npm start            # electron-vite preview
+npm run typecheck
+npm test
+npm run build
 ```
 
-By default the app registers loopback HTTP hooks in `~/.claude/settings.json` so Claude Code POSTs its lifecycle events to the pet. To run the Phase 0 mock demo **without** touching your Claude config:
+The app uses Electron, TypeScript, and electron-vite. Claude Code sends session events and blocking permission requests to a server on `127.0.0.1`. The renderer shows session state and sends explicit permission decisions back to the main process through IPC.
 
-```bash
-CLAUDE_PET_NO_HOOKS=1 npm run dev
-```
-
-## How it works
-
-Claude-Pet is a small Electron app with a strict main / preload / renderer split, written in TypeScript and bundled with [electron-vite](https://electron-vite.org):
-
-- **Loopback server** — receives Claude Code hook events (`POST /state`) and holds blocking permission requests (`POST /permission`) on `127.0.0.1`. Plain `node:http`, no decision is ever synthesized.
-- **State engine** — a pure, electron-free reducer that turns hook events into per-session cards and one summarizing `PetState`. Fully unit-tested with `node --test`.
-- **Asset loader** — discovers and validates Codex-compatible pets (paths + geometry only); pixel decoding and frame auto-detection happen in the renderer canvas.
-- **Pet window** — a non-activating, always-on-top, click-through panel that floats over fullscreen apps, shows on all Spaces, and drags across monitors (tracking the global cursor so it survives mixed HiDPI scales).
-- **Card stack** — the renderer paints one card per session (title, body, status icon) and sends permission decisions back to main over IPC.
-
-## Preview
-
-<table>
-<tr>
-<td width="50%" valign="top">
-  <img src="docs/media/collapsed.png" alt="The pet resting, collapsed to just the sprite + a count badge">
-  <br><sub>At rest it collapses to just the pet + a count badge. A response completion auto-expands the stack; scroll up for older cards.</sub>
-</td>
-<td width="50%" valign="top">
-  <img src="docs/media/permission.png" alt="An inline tool-permission request shown on a card">
-  <br><sub>Approve or deny a tool permission straight from the card — no context switch.</sub>
-</td>
-</tr>
-</table>
-
-> The demo above runs the bundled mock scenarios (`prototype/`); card text is sample content. The pet shown is the built-in 🐾 fallback — drop a Codex-compatible sprite into `~/.codex/pets/` to animate your own.
-
-## Why Claude-Pet?
-
-- **Glanceable status** — A single pet summarizes every session: thinking, working, waiting for a permission, errored, or done — without stealing focus from your editor.
-- **Approve from the card** — Answer a tool-permission prompt (allow / deny) straight from the card; the panel briefly becomes key, then drops back to unobtrusive.
-- **Codex asset-compatible** — Reuses the `~/.codex/pets/` sprite format natively, so existing Codex pets just work.
-- **Multi-monitor aware** — Drag the pet anywhere across displays; it re-anchors or clamps itself on display changes so it never gets lost.
-- **Clean-room, typed core** — TypeScript end to end; the state engine, asset loader, permission bridge, and server are electron-free and independently unit-tested.
-
----
-
-## Documentation
-
-The [`docs/`](docs/README.md) tree is the technical spec (docs-as-code). Start at [`docs/README.md`](docs/README.md).
-
-- [Vision](docs/00-overview/vision.md) — what we're building and why
-- [Architecture overview](docs/01-architecture/overview.md) — components and data flow
-- [Codex pet asset compatibility](docs/02-asset-compat/codex-pet-assets.md) — the sprite/atlas contract
-- [State machine](docs/03-state-engine/state-machine.md) — event → state → card transforms
-- [Pet & cards UI](docs/04-pet-ui/pet-and-cards.md) — pixel-level UI spec
-- [Claude Code hooks integration](docs/05-claude-integration/claude-code-hooks.md) — the wire protocol
-- [Build plan](docs/07-implementation/build-plan.md) — phased implementation
-- [Architecture Decision Records](docs/adr/) — Electron vs Tauri, clean-room backend, asset compat, reply-via-blocking-hook
-
-## Project status
-
-Design-locked; v1 Electron implementation in progress (Phase 0 → 2). The UI is validated against a static mock under [`prototype/`](prototype/README.md), kept in sync with the [pet & cards spec](docs/04-pet-ui/pet-and-cards.md).
+Start with the [technical documentation index](docs/README.md) or the [hook protocol](docs/05-claude-integration/claude-code-hooks.md). The original prototype and screenshots document the upstream design; they do not show this fork's current panel.
