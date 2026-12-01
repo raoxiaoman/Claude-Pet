@@ -10,6 +10,7 @@ import graphiteRetinaAtlas from "./assets/graphite-retina-base.webp?url";
 import { FRAME_H, FRAME_W, ROW, ROW_ANIM, STATE_LABEL } from "../shared/constants";
 import type { ClaudePetBridge, PermissionDecision, PetAsset, SessionState, StatePayload } from "../shared/types";
 import { graphiteDisplayRow, graphiteWorkFrame } from "./graphite-animation";
+import { drawGraphiteBeams } from "./graphite-beams";
 
 // ── shared constants (bundled directly; IPC still comes through the bridge) ──
 const bridge: ClaudePetBridge | null = window.claudePet ?? null;
@@ -334,9 +335,17 @@ workLayer.style.cssText = "position:absolute;left:-64px;top:0;width:320px;height
 workLayer.style.backgroundImage = `url("${workAtlas}")`;
 workLayer.style.backgroundSize = `1280px ${9 * FRAME_H}px`;
 workLayer.hidden = true;
+const beamLayer = document.createElement("canvas");
+beamLayer.width = 640;
+beamLayer.height = FRAME_H * 2;
+beamLayer.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+beamLayer.hidden = true;
+const beamContext = beamLayer.getContext("2d");
+workLayer.append(beamLayer);
 petSprite.append(workLayer);
 let workElapsed = 0;
 let wasShowingWork = false;
+let shownWorkFrame = -1;
 
 let hoverShot = false; // cursor is over the pet's VISIBLE pixels -> one-shot wave
 
@@ -499,7 +508,11 @@ function tick(now: number): void {
   if (showWork) {
     if (wasShowingWork) workElapsed += elapsedSinceFrame;
     const i = graphiteWorkFrame(workElapsed, reducedMotion.matches);
-    workLayer.style.backgroundPosition = `${-(i % 4) * 320}px ${-Math.floor(i / 4) * FRAME_H}px`;
+    if (i !== shownWorkFrame) {
+      shownWorkFrame = i;
+      workLayer.style.backgroundPosition = `${-(i % 4) * 320}px ${-Math.floor(i / 4) * FRAME_H}px`;
+      beamLayer.hidden = !beamContext || !drawGraphiteBeams(beamContext, i);
+    }
   }
   wasShowingWork = showWork;
   const retinaRow = graphiteRetinaRows[r];

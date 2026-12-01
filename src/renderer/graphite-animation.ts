@@ -16,6 +16,24 @@ const swingAndStow = [
 ] as const;
 const cycleMs = drawMs + swingAndStow.reduce((sum, [, duration]) => sum + duration, 0);
 
+type Mount = readonly [x: number, y: number, angle: number];
+
+// 坐标与 320 × 208 的工作帧对齐，角度沿对应握柄的发射轴。
+const mounts: Readonly<Partial<Record<number, readonly Mount[]>>> = {
+  29: [[192, 65.7, -133], [192, 115.4, -47]],
+  30: [[123.2, 132.9, -168], [219.1, 115.8, -40]],
+  31: [[124.6, 67.6, -53], [131.5, 105.3, -137]],
+  32: [[177.7, 121.8, -150], [113.1, 119.1, -132]],
+};
+const bladeLength = 64; // 沿用定稿持剑画面的长度。
+
+export function graphiteBladeSegments(frame: number) {
+  return (mounts[frame] ?? []).map(([x, y, angle]) => {
+    const radians = angle * Math.PI / 180;
+    return { x, y, tipX: x + bladeLength * Math.cos(radians), tipY: y + bladeLength * Math.sin(radians) };
+  });
+}
+
 export function graphiteWorkFrame(elapsed: number, reduceMotion = false): number {
   if (reduceMotion) return heldFrame;
   if (elapsed < drawMs) return Math.floor(elapsed / drawFrameMs);

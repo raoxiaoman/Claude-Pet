@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as state from "../src/main/state";
-import { graphiteDisplayRow, graphiteWorkFrame } from "../src/renderer/graphite-animation";
+import { graphiteBladeSegments, graphiteDisplayRow, graphiteWorkFrame } from "../src/renderer/graphite-animation";
 import { ROW } from "../src/shared/constants";
 
 test("高达完成任务后回到正面待机，结果仍保留在卡片上", () => {
@@ -37,4 +37,16 @@ test("工作开场扫眼一次，之后循环拔剑、双手挥砍并收剑", ()
 test("减弱动态效果时保留静态持剑画面", () => {
   assert.equal(graphiteWorkFrame(0, true), 28);
   assert.equal(graphiteWorkFrame(1700, true), 28);
+});
+
+test("四个挥砍姿势都在握柄上显示两把相同长度的光剑", () => {
+  assert.equal(graphiteBladeSegments(28).length, 0);
+  for (const frame of [29, 30, 31, 32]) {
+    const blades = graphiteBladeSegments(frame);
+    assert.equal(blades.length, 2);
+    for (const { x, y, tipX, tipY } of blades) {
+      assert.ok(Math.abs(Math.hypot(tipX - x, tipY - y) - 64) < 0.01);
+      assert.ok(tipX > 5 && tipX < 315 && tipY > 5 && tipY < 203);
+    }
+  }
 });
