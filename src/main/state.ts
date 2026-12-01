@@ -189,6 +189,11 @@ function applyEvent(store: Store, payload: WirePayload): SessionState {
     // assistant entry in the transcript. Promote Stop -> error when an error is
     // signalled, either via an explicit flag on the payload or by scanning the
     // transcript tail. Defensive: any scan failure leaves attention untouched.
+    // 空闲通知可恢复遗漏 Stop 的忙碌状态，但不覆盖已完成状态或待审批请求。
+    if (event === "Notification" && p.notification_type === "idle_prompt") {
+      next = WORKING.has(prevState) && !s.pendingPermission ? "idle" : undefined;
+    }
+    if (event === "SessionEnd") next = "sleeping";
     if (event === "Stop") {
       const errored =
         isErrorFlagged(p) || transcriptHasApiError(pickTranscriptPath(p));
@@ -301,12 +306,11 @@ function petRow(list: SessionState[]): number {
 
 /**
  * Ordered visible card list: chat-like creation order (oldest top -> newest
- * bottom). A session that has gone to sleep with nothing to show (no body) is
- * dropped (docs/04 §4). Pending-permission sessions are always kept.
+ * bottom). Ended sessions are hidden even when they still have a reply body.
  */
 function orderedCards(store: Store): SessionState[] {
   return [...store.sessions.values()]
-    .filter((s) => s.state !== "sleeping" || s.body || s.pendingPermission)
+    .filter((s) => s.state !== "sleeping")
     .sort((a, b) => a.createdAt - b.createdAt);
 }
 

@@ -271,11 +271,11 @@ test("resolvePermission on unknown session returns null", () => {
   assert.equal(state.resolvePermission(store, "ghost", "allow"), null);
 });
 
-test("orderedCards keeps a sleeping session that still has a pending permission", () => {
+test("SessionEnd hides the session and clears its pending permission", () => {
   const store = state.createStore();
   state.applyEvent(store, { kind: "PermissionRequest", sessionId: "A", perm: { tool: "Bash", cmd: "x" } });
   state.applyEvent(store, { kind: "SessionEnd", sessionId: "A" }); // sleeping clears perm
-  // SessionEnd clears pending per invariant, so without a body it drops:
+  assert.equal(store.sessions.get("A")?.pendingPermission, null);
   const ids = state.orderedCards(store).map((s) => s.sessionId);
   assert.deepEqual(ids, []);
 });
@@ -469,4 +469,30 @@ test("only matching terminal tool completion clears a pending approval", () => {
   const s = state.applyEvent(store, { ...completion, session_id: "A" });
   assert.equal(s.pendingPermission, null);
   assert.equal(s.permissionAllowedAt, undefined);
+});
+
+
+test("SessionEnd hides a completed card even when it has a response", () => {
+  const store = state.createStore();
+  state.applyEvent(store, { kind: "Stop", sessionId: "A", body: "done" });
+  state.applyEvent(store, { kind: "PreToolUse", sessionId: "B" });
+  assert.deepEqual(state.snapshot(store).cards.map((c) => c.sessionId), ["A", "B"]);
+  state.applyEvent(store, { hook_event_name: "SessionEnd", session_id: "A" });
+  assert.deepEqual(state.snapshot(store).cards.map((c) => c.sessionId), ["B"]);
+  assert.equal(state.snapshot(store).petRow, C.ROW.running);
+  state.applyEvent(store, { kind: "SessionStart", sessionId: "A" });
+  assert.equal(state.snapshot(store).cards.find((c) => c.sessionId === "A")?.state, "idle");
+});
+
+test("idle_prompt recovers a stale thinking state without dropping a pending permission", () => {
+  const store = state.createStore();
+  state.applyEvent(store, { kind: "UserPromptSubmit", sessionId: "A" });
+  const idle = { hook_event_name: "Notification", notification_type: "idle_prompt", session_id: "A" };
+  assert.equal(state.snapshot(store).cards[0].state, "thinking");
+  state.applyEvent(store, idle);
+  assert.equal(state.snapshot(store).cards[0].state, "idle");
+  assert.equal(state.snapshot(store).petRow, C.ROW.idle);
+  state.applyEvent(store, { kind: "PermissionRequest", sessionId: "A", perm: { tool: "Bash", cmd: "x" } });
+  state.applyEvent(store, idle);
+  assert.equal(state.snapshot(store).cards[0].pendingPermission?.cmd, "x");
 });

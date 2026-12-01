@@ -37,6 +37,7 @@ const STATE_EVENTS = [
   "PreCompact",
   "PostCompact",
   "Stop",
+  "StopFailure",
   "Notification",
 ];
 

@@ -201,3 +201,11 @@ test("without reply, Stop has no /reply hook (default, zero blocking risk)", () 
   assert.ok(!stopUrls.some((u: string) => u.endsWith("/reply")), "no /reply hook by default");
   cleanup();
 });
+
+
+test("registers StopFailure so a failed response can leave thinking state", (t) => {
+  const { p, cleanup } = tmpSettings();
+  t.after(cleanup);
+  hooks.installHooks({ port: 8080, settingsPath: p });
+  assert.equal(readJson(p).hooks.StopFailure?.[0]?.hooks[0]?.url, "http://127.0.0.1:8080/state");
+});
